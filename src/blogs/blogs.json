@@ -88,5 +88,33 @@
         "summary": "A slow activate() in a delayed OSGi component makes Felix SCR fail with \"Could not obtain lock\", so consumers get null and dependent components never activate even though the service is registered.",
         "title": "Present but not available: slow OSGi activation and 'Could not obtain lock'",
         "description": "A registered OSGi service can still hand its consumers null. How a slow activate() in a delayed Declarative Services component makes Felix SCR time out with 'Could not obtain lock' and leaves dependent components unactivated."
+    },
+    {
+        "slug": "aem-security-anonymous-traffic",
+        "name": "Securing AEM 1: Anonymous Traffic",
+        "summary": "Most visitors never log in. How CDN rules, Dispatcher filters, the anonymous user, sling.auth.requirements, service users and CORS work together to protect a public AEM site.",
+        "title": "Securing AEM, Layer by Layer. Part 1: Protecting a Site Where Everyone Is Anonymous",
+        "description": "A practical guide to protecting a public AEM as a Cloud Service site: allow-listing paths at the CDN and Dispatcher, managing the anonymous user, the Apache Sling Authentication Service, least-privilege service users and tight CORS."
+    },
+    {
+        "slug": "aem-security-traffic-waves",
+        "name": "Securing AEM 2: Traffic Waves",
+        "summary": "Telling a real surge, a bot wave, a DDoS and malicious requests apart, and handling each with caching, CDN rate limits and the WAF.",
+        "title": "Securing AEM, Layer by Layer. Part 2: Handling Traffic Waves, DDoS, Bots and Malicious Requests",
+        "description": "A practical guide to traffic waves on AEM as a Cloud Service: caching first, CDN traffic filter rate limits, User-Agent rules, query-string stripping, Dispatcher ignoreUrlParams and WAF flags, rolled out log-first."
+    },
+    {
+        "slug": "aem-security-authenticated-content",
+        "name": "Securing AEM 3: Authenticated Content",
+        "summary": "SAML on publish, IMS on author, Closed User Groups, and permission-sensitive caching so protected pages stay fast.",
+        "title": "Securing AEM, Layer by Layer. Part 3: Managing Authenticated Content",
+        "description": "A practical guide to authenticated content in AEM: SAML with an external identity provider on publish, Closed User Groups, IMS and the Admin Console on author, and Dispatcher permission-sensitive caching."
+    },
+    {
+        "slug": "aem-security-management-endpoints",
+        "name": "Securing AEM 4: Management Endpoints",
+        "summary": "Why /bin servlets have no permissions, the pitfall of a Dispatcher allow rule without a path, and five layers that keep custom management endpoints private.",
+        "title": "Securing AEM, Layer by Layer. Part 4: Keeping Management Endpoints Private",
+        "description": "A practical guide to management resources in AEM: why path-bound /bin servlets have no permissions, why Dispatcher allow rules must name a path (a selector-and-extension rule alone opens every path), and how run modes, ACL-bound servlets, authentication requirements, CDN rules and automated checks keep them private."
     }
 ]

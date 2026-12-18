@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pat Lego.com</title>
+<meta name="description" content="Patrique Legault's website, all content relating to him and his work with technology">
+<meta name="keywords" content="Patrique Legault, personal website, portfolio, web development, projects">
+<meta name="author" content="Patrique Legault">
+
+<meta property="og:locale" content="en_US" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:alt" content="Pat Legault profile picture" />
+<meta property="og:type" content="website" />
+
+<!-- Include CSS -->
+<link href="../css/tailwind.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<style>
+    body {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        margin: 0;
+    }
+
+    main {
+        flex: 1;
+    }
+</style>
+
+<!-- Include JS -->
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.7/dist/cdn.min.js"></script>
+    <link rel="canonical" href="https://www.patlego.com/blogs/aem-security-management-endpoints.html" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Securing AEM, Layer by Layer. Part 4: Keeping Management Endpoints Private" />
+    <meta property="og:description" content="A practical guide to management resources in AEM: why path-bound /bin servlets have no permissions, why Dispatcher allow rules must name a path (a selector-and-extension rule alone opens every path), and how run modes, ACL-bound servlets, authentication requirements, CDN rules and automated checks keep them private." />
+    <meta property="og:url" content="https://www.patlego.com/blogs/aem-security-management-endpoints.html" />
+    <meta property="og:image" content="https://www.patlego.com/assets/social.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1080" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="Securing AEM, Layer by Layer. Part 4: Keeping Management Endpoints Private" />
+    <meta property="article:author" content="Patrique Legault" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Securing AEM, Layer by Layer. Part 4: Keeping Management Endpoints Private" />
+    <meta name="twitter:description" content="A practical guide to management resources in AEM: why path-bound /bin servlets have no permissions, why Dispatcher allow rules must name a path (a selector-and-extension rule alone opens every path), and how run modes, ACL-bound servlets, authentication requirements, CDN rules and automated checks keep them private." />
+    <meta name="twitter:image" content="https://www.patlego.com/assets/social.png" />
+</head>
+
+<body>
+    <div>
+        <!-- Include header -->
+        <header x-data="{ open: false }">
+    <div class="flex justify-between items-center p-4 bg-black">
+        <h1 class="text-xl font-bold text-white">Pat Lego.com</h1>
+        <nav class="hidden md:block">
+            <ul class="flex space-x-4">
+                <li><a class="hover:text-blue-500 text-white" href="/">Home</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/about.html">About</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/blogs.html">Blogs</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/store.html">Store</a></li>
+            </ul>
+        </nav>
+        <button @click="open = !open" class="md:hidden text-white focus:outline-none">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Mobile Menu -->
+    <div x-show="open" class="md:hidden flex flex-col items-end w-full bg-black p-4">
+        <nav>
+            <ul class="flex flex-col space-y-4">
+                <li><a class="hover:text-blue-500 text-white" href="/">Home</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/about.html">About</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/blogs.html">Blogs</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/store.html">Store</a></li>
+            </ul>
+        </nav>
+    </div>
+</header>
+
+    </div>
+
+    <main>
+        <section>
+    <div class="flex flex-col items-center min-h-screen">
+        <a href="/blogs.html" class="text-sm text-blue-500 hover:underline self-start ml-3 mt-3 md:ml-5 md:mt-5">&larr; Back to Blogs</a>
+        <h1 class="font-bold m-1 text-2xl md:text-xl md:m-5 text-center">
+            Securing AEM, Layer by Layer. Part 4: Keeping Management Endpoints Private
+        </h1>
+
+        <div class="flex flex-col justify-center md:min-h-96 m-5 md:m-1 text-xl w-full md:w-2/3">
+
+            <div class="m-5 p-4 bg-gray-100 rounded-lg text-base">
+                <p class="font-semibold">📚 Securing AEM, Layer by Layer</p>
+                <ol class="list-decimal ml-6 mt-2">
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-anonymous-traffic.html">Protecting a site where everyone is anonymous</a></li>
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-traffic-waves.html">Handling traffic waves: DDoS, bots and malicious requests</a></li>
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-authenticated-content.html">Managing authenticated content</a></li>
+                    <li><span class="font-semibold">Keeping management endpoints private</span> (you are here)</li>
+                </ol>
+            </div>
+
+            <h2 id="management-resources" class="font-bold text-2xl m-5">What is a management resource?</h2>
+
+            <p class="m-5">
+                Most URLs on an AEM site show content. A few manage the system itself. These are
+                <span class="font-semibold">management resources</span>, and some come with AEM:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li><span class="font-mono bg-gray-100 px-1 rounded">/crx/packmgr</span>, Package Manager: installs and removes packages of content and code.</li>
+                <li><span class="font-mono bg-gray-100 px-1 rounded">/system/console</span>, the OSGi web console where it's available: manages the application's building blocks.</li>
+                <li><span class="font-mono bg-gray-100 px-1 rounded">/bin/querybuilder.json</span>: runs queries across the repository.</li>
+            </ul>
+
+            <p class="m-5">
+                Teams also build their own. A common example is a maintenance tool that accepts a script (Groovy, say) and runs
+                it inside AEM, which is very handy for bulk content fixes, such as re-tagging thousands of pages after a
+                taxonomy change. Tools like that are powerful by design: whoever can call them can do whatever the system
+                can do.
+            </p>
+
+            <p class="m-5">
+                The good news is that AEM as a Cloud Service already keeps the built-in ones private. You don't need to add
+                your own rules for them.
+                This post is about giving your <span class="italic">custom</span> management endpoints the same level of
+                protection, and about one Dispatcher pitfall that's easy to fall into.
+            </p>
+
+            <h2 id="the-bin-trap" class="font-bold text-2xl m-5">Why <span class="font-mono">/bin</span> servlets need extra care</h2>
+
+            <p class="m-5">
+                In AEM, permissions belong to <span class="font-semibold">nodes</span>, the items in the content repository.
+                "Sam can read <span class="font-mono">/content/mysite/news</span>" means there's a node at that path with a
+                permission entry on it.
+            </p>
+
+            <p class="m-5">
+                There are two ways to connect a servlet (Java code that answers requests) to a URL:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">By resource type.</span> The servlet answers for nodes of a given type. The
+                    request first has to find a real node, and to find it, the user must be allowed to read it. Permissions
+                    apply automatically.
+                </li>
+                <li>
+                    <span class="font-semibold">By path</span>, typically under <span class="font-mono bg-gray-100 px-1 rounded">/bin</span>.
+                    The servlet answers for a fixed URL. There's no node behind it, so there's nothing to attach a permission
+                    to. Any request that reaches AEM reaches the code.
+                </li>
+            </ul>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🚪 A door outside the badge system</p>
+                <p>
+                    In a modern office every door is wired to the badge system, and your badge opens the doors you're
+                    allowed through. A <span class="font-mono">/bin</span> servlet is like a door with a plain handle and no
+                    badge reader: the badge system doesn't know it exists. It can still be perfectly safe, but its
+                    protection has to come from somewhere else, such as a guard in front of it or a location the public
+                    never reaches.
+                </p>
+            </div>
+
+            <p class="m-5">
+                For path-bound servlets, that "somewhere else" is:
+            </p>
+
+            <ol class="list-decimal m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">An authentication requirement</span> for the path, through the Apache Sling
+                    Authentication Service (<span class="font-mono bg-gray-100 px-1 rounded">sling.auth.requirements</span>,
+                    see <a class="text-blue-500 hover:underline" href="/blogs/aem-security-anonymous-traffic.html#sling-auth-requirements">Part 1</a>).
+                    That ensures callers are logged in, though not <span class="italic">which</span> logged-in users may call it.
+                </li>
+                <li>
+                    <span class="font-semibold">On publish, the Dispatcher and the CDN</span>, which decide whether the request
+                    reaches AEM at all. On a public site serving mostly anonymous visitors, these are the main guard.
+                </li>
+            </ol>
+
+            <h2 id="the-pitfall" class="font-bold text-2xl m-5">A common pitfall: an allow rule without a path</h2>
+
+            <p class="m-5">
+                Here's a configuration mistake worth knowing about, because it looks completely harmless. Suppose a site
+                generates stylesheets on the fly: a <span class="font-mono">theme</span> selector renders the brand colours as
+                CSS, and a <span class="font-mono">print</span> selector renders a print stylesheet
+                (<span class="font-mono">/content/mysite/en.theme.css</span>, <span class="font-mono">/content/mysite/en.print.css</span>).
+                To let them through the Dispatcher, someone adds a rule describing the selectors and the extension:
+            </p>
+
+            <p class="m-5 font-semibold text-red-500">
+                ❌ Avoid: an allow rule with no path (and no method)
+            </p>
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># "Allow the generated theme and print stylesheets"
+/0060 {
+    /type "allow"
+    /selectors '(theme|print)'
+    /extension "css"
+}</div>
+            </div>
+
+            <p class="m-5">
+                The intent is "our two stylesheets". What the rule actually says is "any method, on
+                <span class="italic">any path in the whole system</span>, as long as the URL has a <span class="font-mono">theme</span>
+                or <span class="font-mono">print</span> selector and ends in <span class="font-mono">.css</span>". It's only CSS,
+                so it feels safe. To see why it isn't, remember how AEM breaks a URL apart:
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">POST /bin/mysite/groovy/execute.theme.css
+     \________________________/ \___/ \_/
+      path: /bin/mysite/groovy/execute    selector: theme, extension: css
+
+POST /bin/mysite/groovy/execute.print.css/anything
+     \________________________/ \___/ \_/\_______/
+              path              sel.  ext suffix</div>
+            </div>
+
+            <p class="m-5">
+                Both URLs match rule <span class="font-mono">/0060</span>: a listed selector, the <span class="font-mono">css</span>
+                extension, and no path or method to stop them. And a servlet registered by path answers for that path whatever
+                selectors and extension are added (unless it's explicitly configured to be strict). So if a site had a
+                script-runner servlet at <span class="font-mono bg-gray-100 px-1 rounded">/bin/mysite/groovy/execute</span> on
+                publish, a <span class="font-mono">POST</span> to
+                <span class="font-mono bg-gray-100 px-1 rounded">execute.theme.css</span> would reach it. The selectors and the
+                extension only describe the <span class="italic">shape</span> of a URL; without a path, that shape can be put on
+                the end of anything. Automated scanners try exactly these variations, precisely because rules like this are easy
+                to write.
+            </p>
+
+            <p class="m-5">
+                The fix is simple: <span class="font-semibold">every allow rule names a path and a method</span>, and describes
+                exactly one thing:
+            </p>
+
+            <p class="m-5 font-semibold text-green-500">
+                ✅ Prefer: path, method, selectors, extension, and no suffix
+            </p>
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># Generated stylesheets: our site only, read-only, two selectors, one extension
+/0060 { /type "allow" /method '(GET|HEAD)'
+        /path "/content/mysite/*" /selectors '(theme|print)' /extension "css" }
+/0061 { /type "deny" /path "/content/mysite/*" /selectors '(theme|print)' /suffix '/.*' }
+
+# Safety net: nothing under /bin is public, except the named endpoints below
+/0900 { /type "deny" /path "/bin/*" }
+/0910 { /type "allow" /method "POST" /path "/bin/mysite/newsletter/subscribe" /extension "json" }</div>
+            </div>
+
+            <p class="m-5">
+                Dispatcher filters are read top to bottom and the last matching rule wins. A broad
+                <span class="font-mono bg-gray-100 px-1 rounded">deny</span> near the end of the file is a cheap safety net
+                that overrides any over-generous allow above it, and the few public endpoints under
+                <span class="font-mono">/bin</span> are then allowed by name.
+            </p>
+
+            <h2 id="layers" class="font-bold text-2xl m-5">Layers for a custom management endpoint</h2>
+
+            <p class="m-5">
+                A good question to ask for any powerful endpoint: "if one layer were misconfigured, what else would still stand
+                in the way?" Here are five layers that work well together.
+            </p>
+
+            <h3 class="font-bold text-xl m-5">1. Don't deploy it to publish</h3>
+
+            <p class="m-5">
+                The best protection for a tool the public never needs is not having it there at all. Make the component require
+                a configuration, and only provide that configuration in the author run mode. On publish it never starts, and the
+                URL is a plain 404 whatever any filter says.
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">ui.config/src/main/content/jcr_root/apps/mysite/osgiconfig/
+  config.author/
+    com.mysite.core.tools.ScriptRunnerServlet.cfg.json   &lt;-- only here
+  config.publish/
+    (nothing for the script runner)</div>
+            </div>
+
+            <h3 class="font-bold text-xl m-5">2. Bind it to a node, so permissions apply</h3>
+
+            <p class="m-5">
+                Instead of a <span class="font-mono">/bin</span> path, bind the servlet to a resource type on a node whose
+                permissions allow only one group to read it. Now the badge system knows about the door.
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># repoinit (author): the node the servlet hangs off, readable only by one group
+create group mysite-script-runners
+
+ensure nodes (sling:Folder) /var/mysite/tools/script-runner(nt:unstructured) with properties
+    set sling:resourceType{String} to mysite/tools/script-runner
+end
+
+# Groups (and "everyone") use a classic, path-based ACL: allow and deny are both available
+set ACL on /var/mysite/tools
+    deny jcr:read for everyone
+    allow jcr:read for mysite-script-runners
+end</div>
+            </div>
+
+            <p class="m-5">
+                The ACL here is for groups, so it uses the classic <span class="font-mono">set ACL</span> statement. If the
+                tool also needed a service user, that user would live under <span class="font-mono">system/cq:services</span>
+                and get its permissions with <span class="font-mono">ensure principal ACL</span> instead (see
+                <a class="text-blue-500 hover:underline" href="/blogs/aem-security-anonymous-traffic.html#repoinit-statements">Part 1</a>).
+            </p>
+
+            <h3 class="font-bold text-xl m-5">3. Require authentication, check the group in code, and audit</h3>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">/**
+ * Runs maintenance scripts on the author tier.
+ *
+ * Protection, from the outside in:
+ *  - only activates where a configuration exists (config.author only);
+ *  - bound to a resource type, so the caller must be able to READ
+ *    /var/mysite/tools/script-runner (ACL) for Sling to even find it;
+ *  - requires authentication for /var/mysite/tools;
+ *  - re-checks group membership in code before doing anything;
+ *  - writes an audit log line for every execution.
+ *
+ * Thread safety: the only field is the configured group, written on
+ * (re)activation and read per request, so it is volatile.
+ */
+@Component(
+    service = Servlet.class,
+    configurationPolicy = ConfigurationPolicy.REQUIRE,
+    property = {
+        "sling.servlet.resourceTypes=mysite/tools/script-runner",
+        "sling.servlet.selectors=run",
+        "sling.servlet.extensions=json",
+        "sling.servlet.methods=POST",
+        "sling.auth.requirements=+/var/mysite/tools"
+    })
+@Designate(ocd = ScriptRunnerServlet.Config.class)
+public class ScriptRunnerServlet extends SlingAllMethodsServlet {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ScriptRunnerServlet.class);
+    private static final Logger AUDIT = LoggerFactory.getLogger("mysite.audit.scriptrunner");
+
+    @ObjectClassDefinition(name = "My Site - Script Runner")
+    public @interface Config {
+        @AttributeDefinition(name = "Allowed group")
+        String allowedGroup() default "mysite-script-runners";
+    }
+
+    @Reference
+    private transient ScriptExecutor scriptExecutor;   // your own wrapper around Groovy
+
+    private volatile String allowedGroup;
+
+    @Activate
+    @Modified
+    protected void activate(Config config) {
+        this.allowedGroup = config.allowedGroup();
+    }
+
+    @Override
+    protected void doPost(SlingHttpServletRequest request, SlingHttpServletResponse response)
+            throws IOException {
+        ResourceResolver resolver = request.getResourceResolver();
+        String userId = resolver.getUserID();
+
+        if (!isMemberOf(resolver, allowedGroup)) {
+            AUDIT.warn("Denied script execution for user={}", userId);
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
+        String script = request.getParameter("script");
+        if (script == null || script.isBlank()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
+        AUDIT.info("Executing script for user={} sha256={}", userId, DigestUtils.sha256Hex(script));
+        // The script runs with the CALLER's resolver: it can do only what this user may do.
+        ScriptResult result = scriptExecutor.execute(script, resolver);
+
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write(result.toJson());
+    }
+
+    private static boolean isMemberOf(ResourceResolver resolver, String groupId) {
+        try {
+            UserManager userManager = resolver.adaptTo(UserManager.class);
+            Authorizable user = userManager == null ? null : userManager.getAuthorizable(resolver.getUserID());
+            if (user == null) {
+                return false;
+            }
+            Iterator&lt;Group&gt; groups = user.memberOf();   // includes inherited memberships
+            while (groups.hasNext()) {
+                if (groupId.equals(groups.next().getID())) {
+                    return true;
+                }
+            }
+        } catch (RepositoryException e) {
+            LOG.warn("Could not check group membership", e);
+        }
+        return false;
+    }
+}</div>
+            </div>
+
+            <p class="m-5">
+                Notice the comment on the execution line: the script runs with the <span class="italic">caller's</span> own
+                resource resolver, not an admin or service user. The tool saves people time; it never gives them more power
+                than they already have. On author, AEM's CSRF protection also requires a valid token on every
+                <span class="font-mono">POST</span>, so another website can't trick a logged-in user's browser into calling
+                it. The group itself can be filled from an Admin Console group, as described in
+                <a class="text-blue-500 hover:underline" href="/blogs/aem-security-authenticated-content.html#author-ims">Part 3</a>.
+            </p>
+
+            <h3 class="font-bold text-xl m-5">4. Keep <span class="font-mono">/bin</span> closed at the Dispatcher</h3>
+
+            <p class="m-5">
+                The filter safety net shown above (<span class="font-mono">/0900</span>) means nothing under
+                <span class="font-mono">/bin</span> is reachable on publish unless it's named explicitly.
+            </p>
+
+            <h3 class="font-bold text-xl m-5">5. And at the CDN</h3>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># cdn.yaml (Cloud Manager config pipeline)
+data:
+  trafficFilters:
+    rules:
+      - name: no-bin-on-publish
+        when:
+          allOf:
+            - reqProperty: tier
+              equals: publish
+            - reqProperty: path
+              like: "/bin/*"
+            - reqProperty: path
+              doesNotMatch: "^/bin/mysite/newsletter/subscribe\\.json$"
+        action: block</div>
+            </div>
+
+            <p class="m-5">
+                Two independent layers, in two different files and languages, are much less likely to be wrong in the same
+                way at the same time. The CDN rule has another practical advantage: config pipelines deploy in minutes. If you
+                ever need to close a path quickly, a CDN rule is the fastest way to do it, and the full Dispatcher or code
+                change can follow through the regular pipeline.
+            </p>
+
+            <h2 id="door-check" class="font-bold text-2xl m-5">Test that closed doors stay closed, in the pipeline</h2>
+
+            <p class="m-5">
+                Configuration drifts as features are added. The most reliable way to catch a door that was accidentally opened is
+                to test for it in the deployment itself. AEM as a Cloud Service pipelines run your own
+                <span class="font-semibold">custom functional tests</span> (the <span class="font-mono">it.tests</span> module) and
+                <span class="font-semibold">custom UI tests</span> (the <span class="font-mono">ui.tests</span> module) on every
+                deployment. In the production pipeline they are blocking: if a test fails, the release doesn't go out.
+            </p>
+
+            <p class="m-5">
+                Custom functional tests are plain JUnit tests built on the
+                <a class="text-blue-500 hover:underline" href="https://github.com/adobe/aem-testing-clients" target="_blank" rel="noopener">AEM Testing Clients</a>,
+                and they talk to AEM over HTTP, just like a browser does. When a test calls the publish URL, the request takes
+                the same route a visitor's request takes, through the Dispatcher in front of publish. The test doesn't test the
+                Dispatcher itself; it checks the <span class="italic">result</span> a visitor would get from the whole chain. That's
+                exactly what a door check needs: request each URL that must stay closed
+                <span class="italic">as an anonymous visitor</span> and expect a <span class="font-semibold">404</span>, whether it
+                comes from a Dispatcher filter denying the request, a component that isn't deployed, or a node the visitor
+                can't read.
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">// it.tests/src/main/java/com/mysite/it/tests/ClosedDoorsIT.java
+package com.mysite.it.tests;
+
+import com.adobe.cq.testing.junit.rules.CQAuthorPublishClassRule;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.ClassRule;
+import org.junit.Test;
+
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Custom functional test (Cloud Manager "Custom Functional Testing" step).
+ *
+ * Requests every URL that must stay closed on publish as an ANONYMOUS visitor
+ * (no credentials, redirects not followed) and expects 404. Any other status
+ * means a Dispatcher filter, a run-mode configuration or an ACL let it through,
+ * and the pipeline stops before the release reaches production.
+ *
+ * Thread safety: the HttpClient is immutable and thread-safe; the test keeps
+ * all other state local.
+ */
+public class ClosedDoorsIT {
+
+    @ClassRule
+    public static final CQAuthorPublishClassRule CQ = new CQAuthorPublishClassRule();
+
+    /** Method + path pairs that must answer 404 to anonymous visitors. */
+    private static final List&lt;String[]&gt; MUST_BE_CLOSED = List.of(
+        new String[] {"GET",  "/bin/querybuilder.json?path=/content"},
+        new String[] {"GET",  "/content/mysite/en.infinity.json"},
+        new String[] {"POST", "/bin/mysite/groovy/execute"},
+        new String[] {"POST", "/bin/mysite/groovy/execute.theme.css"},
+        new String[] {"POST", "/bin/mysite/groovy/execute.print.css/x"},
+        new String[] {"POST", "/var/mysite/tools/script-runner.run.json"});
+
+    private static final int ATTEMPTS = 3;
+
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .connectTimeout(Duration.ofSeconds(10))
+        .build();
+
+    @Test
+    public void closedDoorsAnswer404ToAnonymousVisitors() throws Exception {
+        URI publish = CQ.publishRule.getConfiguration().getUrl();
+        List&lt;String&gt; open = new ArrayList&lt;&gt;();
+
+        for (String[] door : MUST_BE_CLOSED) {
+            int status = knock(publish, door[0], door[1]);
+            if (status != 404) {
+                open.add(door[0] + " " + door[1] + " -&gt; " + status);
+            }
+        }
+
+        assertTrue("These URLs must answer 404 to anonymous visitors: " + open, open.isEmpty());
+    }
+
+    /** One anonymous request, retried with backoff on network errors and 5xx (environments can be warming up). */
+    private static int knock(URI base, String method, String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(base.resolve(path))
+            .method(method, HttpRequest.BodyPublishers.noBody())
+            .timeout(Duration.ofSeconds(15))
+            .build();
+
+        for (int attempt = 1; ; attempt++) {
+            try {
+                int status = HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+                if (status &lt; 500 || attempt == ATTEMPTS) {
+                    return status;
+                }
+            } catch (IOException e) {
+                if (attempt == ATTEMPTS) {
+                    throw e;
+                }
+            }
+            Thread.sleep(500L * (1L &lt;&lt; attempt));
+        }
+    }
+}</div>
+            </div>
+
+            <p class="m-5">
+                A few notes:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">Stay anonymous.</span> Cloud Manager runs functional tests with a technical
+                    administrator user, and an administrator can see far more than the public. That's why the test uses its own
+                    HTTP client without credentials instead of the admin client.
+                </li>
+                <li>
+                    <span class="font-semibold">Follow the conventions</span> so Cloud Manager picks the test up: the class name
+                    ends in <span class="font-mono">IT</span>, the code lives in an <span class="font-mono">it</span> package, and
+                    the module builds a single jar with dependencies and the <span class="font-mono">Cloud-Manager-TestType:
+                    integration-test</span> manifest header (the <span class="font-mono">it.tests</span> module of the AEM
+                    project archetype is already set up this way).
+                </li>
+                <li>
+                    <span class="font-semibold">Keep it fast.</span> Adobe recommends keeping custom functional tests to around
+                    15 minutes; a door check takes seconds.
+                </li>
+                <li>
+                    <span class="font-semibold">UI tests work too.</span> If your team already writes
+                    <span class="font-mono">ui.tests</span> in JavaScript (Cypress or Playwright), the same check is a handful of
+                    anonymous requests with an expected 404 each.
+                </li>
+                <li>
+                    <span class="font-semibold">Run it locally first</span> against the AEM SDK or a development environment,
+                    with <span class="font-mono">mvn verify -Plocal</span> and the publish URL, as described in Adobe's Java
+                    functional testing documentation.
+                </li>
+            </ul>
+
+            <p class="m-5">
+                Whenever you learn about a new URL trick, add it to the list. The list only grows, and every future release is
+                checked against it automatically.
+            </p>
+
+            <h2 id="checklist" class="font-bold text-2xl m-5">Checklist</h2>
+
+            <div class="m-5 p-4 bg-gray-100 rounded-lg">
+                <ol class="list-decimal ml-6 space-y-2">
+                    <li><span class="font-semibold">Know your management resources</span>, both the built-in ones and the ones you build.</li>
+                    <li><span class="font-semibold"><span class="font-mono">/bin</span> servlets have no node, so no permissions.</span> Prefer resource-type servlets on a node with an ACL, and check group membership in code for anything powerful.</li>
+                    <li><span class="font-semibold">Require authentication</span> for management paths with <span class="font-mono">sling.auth.requirements</span>.</li>
+                    <li><span class="font-semibold">Keep management tools off publish</span> with run-mode-specific configuration.</li>
+                    <li><span class="font-semibold">Every Dispatcher allow rule names a path.</span> Add a late, broad deny for <span class="font-mono">/bin</span> as a safety net.</li>
+                    <li><span class="font-semibold">Use a CDN rule</span> as a second layer, and as the fastest way to close a path when needed.</li>
+                    <li><span class="font-semibold">Automate a door check</span> as a custom functional (or UI) test, so every deployment proves the closed URLs still answer 404.</li>
+                </ol>
+            </div>
+
+            <h2 id="series-wrap-up" class="font-bold text-2xl m-5">Wrapping up the series</h2>
+
+            <p class="m-5">
+                Across these four posts, the same idea keeps coming back: <span class="font-semibold">allow what you know is
+                needed, in as many layers as you can, and keep each layer simple enough to check at a glance.</span> AEM as a
+                Cloud Service gives you those layers (the CDN with its traffic filters and WAF, the Dispatcher, the Sling
+                Authentication Service, repository permissions, and external identity through SAML and IMS), and sensible
+                defaults for many of them. Configured with care, they let a public site serve millions of anonymous visitors,
+                a protected members' area and a busy content team, all from the same platform.
+            </p>
+
+        </div>
+        <p class="m-5">
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#aem</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#security</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#dispatcher</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#sling</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#servlets</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#cdn</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#testing</a>
+        </p>
+    </div>
+</section>
+
+    </main>
+
+    <!-- Include footer -->
+    <footer class="bg-black text-white p-4">
+    <div class="flex justify-between items-center">
+        <p>&copy; Pat Lego.com</p>
+        <div class="flex items-start space-x-4">
+            <a class="mr-5" href="https://www.linkedin.com/in/patrique-legault" target="_blank">
+                <i class="fab fa-linkedin fa-2x"></i>
+            </a>
+            <a class="pr-5" href="https://www.facebook.com/pat.legault.319" target="_blank">
+                <i class="fab fa-facebook fa-2x"></i>
+            </a>
+        </div>
+    </div>
+</footer>
+
+    <!-- Link icon next to each section heading, for sharing /blogs/<slug>.html#section links -->
+    <script src="/js/blog-section-links.js" defer></script>
+</body>
+
+</html>

@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pat Lego.com</title>
+<meta name="description" content="Patrique Legault's website, all content relating to him and his work with technology">
+<meta name="keywords" content="Patrique Legault, personal website, portfolio, web development, projects">
+<meta name="author" content="Patrique Legault">
+
+<meta property="og:locale" content="en_US" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:alt" content="Pat Legault profile picture" />
+<meta property="og:type" content="website" />
+
+<!-- Include CSS -->
+<link href="../css/tailwind.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<style>
+    body {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        margin: 0;
+    }
+
+    main {
+        flex: 1;
+    }
+</style>
+
+<!-- Include JS -->
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.7/dist/cdn.min.js"></script>
+    <link rel="canonical" href="https://www.patlego.com/blogs/aem-security-anonymous-traffic.html" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Securing AEM, Layer by Layer. Part 1: Protecting a Site Where Everyone Is Anonymous" />
+    <meta property="og:description" content="A practical guide to protecting a public AEM as a Cloud Service site: allow-listing paths at the CDN and Dispatcher, managing the anonymous user, the Apache Sling Authentication Service, least-privilege service users and tight CORS." />
+    <meta property="og:url" content="https://www.patlego.com/blogs/aem-security-anonymous-traffic.html" />
+    <meta property="og:image" content="https://www.patlego.com/assets/social.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1080" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="Securing AEM, Layer by Layer. Part 1: Protecting a Site Where Everyone Is Anonymous" />
+    <meta property="article:author" content="Patrique Legault" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Securing AEM, Layer by Layer. Part 1: Protecting a Site Where Everyone Is Anonymous" />
+    <meta name="twitter:description" content="A practical guide to protecting a public AEM as a Cloud Service site: allow-listing paths at the CDN and Dispatcher, managing the anonymous user, the Apache Sling Authentication Service, least-privilege service users and tight CORS." />
+    <meta name="twitter:image" content="https://www.patlego.com/assets/social.png" />
+</head>
+
+<body>
+    <div>
+        <!-- Include header -->
+        <header x-data="{ open: false }">
+    <div class="flex justify-between items-center p-4 bg-black">
+        <h1 class="text-xl font-bold text-white">Pat Lego.com</h1>
+        <nav class="hidden md:block">
+            <ul class="flex space-x-4">
+                <li><a class="hover:text-blue-500 text-white" href="/">Home</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/about.html">About</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/blogs.html">Blogs</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/store.html">Store</a></li>
+            </ul>
+        </nav>
+        <button @click="open = !open" class="md:hidden text-white focus:outline-none">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Mobile Menu -->
+    <div x-show="open" class="md:hidden flex flex-col items-end w-full bg-black p-4">
+        <nav>
+            <ul class="flex flex-col space-y-4">
+                <li><a class="hover:text-blue-500 text-white" href="/">Home</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/about.html">About</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/blogs.html">Blogs</a></li>
+                <li><a class="hover:text-blue-500 text-white" href="/store.html">Store</a></li>
+            </ul>
+        </nav>
+    </div>
+</header>
+
+    </div>
+
+    <main>
+        <section>
+    <div class="flex flex-col items-center min-h-screen">
+        <a href="/blogs.html" class="text-sm text-blue-500 hover:underline self-start ml-3 mt-3 md:ml-5 md:mt-5">&larr; Back to Blogs</a>
+        <h1 class="font-bold m-1 text-2xl md:text-xl md:m-5 text-center">
+            Securing AEM, Layer by Layer. Part 1: Protecting a Site Where Everyone Is Anonymous
+        </h1>
+
+        <div class="flex flex-col justify-center md:min-h-96 m-5 md:m-1 text-xl w-full md:w-2/3">
+
+            <div class="m-5 p-4 bg-gray-100 rounded-lg text-base">
+                <p class="font-semibold">📚 Securing AEM, Layer by Layer</p>
+                <p>
+                    A four-part, practical series on the protection layers AEM as a Cloud Service gives you, and how
+                    to configure each one well.
+                </p>
+                <ol class="list-decimal ml-6 mt-2">
+                    <li><span class="font-semibold">Protecting a site where everyone is anonymous</span> (you are here)</li>
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-traffic-waves.html">Handling traffic waves: DDoS, bots and malicious requests</a></li>
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-authenticated-content.html">Managing authenticated content</a></li>
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-management-endpoints.html">Keeping management endpoints private</a></li>
+                </ol>
+            </div>
+
+            <h2 id="the-internet-is-anonymous" class="font-bold text-2xl m-5">The internet is (mostly) anonymous</h2>
+
+            <p class="m-5">
+                When we think about security, we usually think about logging in: prove who you are, then you get
+                access. But on a public website, almost nobody logs in. A shopper reading a product page is anonymous.
+                So is a search engine crawler, a partner's monitoring tool, and anyone else on the internet. They all
+                look the same when they arrive.
+            </p>
+
+            <p class="m-5">
+                So how do you protect a system when you can't rely on knowing who anyone is? You protect it by
+                <span class="font-semibold">what can be reached</span>, rather than by <span class="font-semibold">who
+                is asking</span>.
+            </p>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🏛️ Think of a museum</p>
+                <p>
+                    A museum welcomes thousands of visitors a day without checking a single ID, and it stays safe
+                    because it decides which rooms are open. The galleries are open to everyone. The archive and the
+                    restoration lab are closed unless you belong there. The rule isn't "keep out the people we know are
+                    dangerous". It's "open the rooms visitors need, and nothing else".
+                </p>
+            </div>
+
+            <p class="m-5">
+                That's the core principle of this whole series: <span class="font-semibold">allow what you know is
+                needed, and deny everything else.</span> Listing every bad request is impossible; the list never ends.
+                Listing the good requests is short and reviewable.
+            </p>
+
+            <p class="m-5">
+                The good news is that AEM as a Cloud Service gives you several layers where you can apply that
+                principle. A request passes through all of them on its way to your content:
+            </p>
+
+            <div class="m-5 overflow-x-auto">
+                <table class="table-auto w-full text-base border">
+                    <thead class="bg-gray-100">
+                        <tr><th class="border p-2 text-left">Layer</th><th class="border p-2 text-left">Museum equivalent</th><th class="border p-2 text-left">What it can decide on</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td class="border p-2">CDN traffic filter rules</td><td class="border p-2">The guard at the street entrance</td><td class="border p-2">Path, client IP, country, headers like User-Agent</td></tr>
+                        <tr><td class="border p-2">Dispatcher filters</td><td class="border p-2">The map of which hallways are open</td><td class="border p-2">Path, selectors, extension, suffix, HTTP method</td></tr>
+                        <tr><td class="border p-2">Sling Authentication Service</td><td class="border p-2">"Staff only, badge required" signs</td><td class="border p-2">Which paths require visitors to log in</td></tr>
+                        <tr><td class="border p-2">Repository permissions (ACLs)</td><td class="border p-2">Which keys each person carries</td><td class="border p-2">What each user, including <span class="font-mono">anonymous</span>, can read or write</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="m-5">
+                Each layer is simple on its own. Together, they mean a single configuration slip in one layer is
+                caught by another. Let's go through them from the outside in.
+            </p>
+
+            <h2 id="cdn-layer" class="font-bold text-2xl m-5">Layer 1: the CDN, your guard at the street entrance</h2>
+
+            <p class="m-5">
+                The CDN is the first thing every visitor touches. In AEM as a Cloud Service you configure it with a
+                <span class="font-mono bg-gray-100 px-1 rounded">cdn.yaml</span> file deployed through a Cloud Manager
+                <span class="font-semibold">config pipeline</span>. Config pipelines deploy in minutes, and the rules run
+                at the edge, so a request stopped there costs your AEM servers nothing.
+            </p>
+
+            <p class="m-5">
+                You don't need rules for AEM's own system paths: AEM as a Cloud Service already keeps them private. Use
+                the CDN for paths that are
+                specific to <span class="italic">your</span> site. A good first use is restricting sections that only
+                certain people should reach, such as pages for your own staff or a feed built for one partner, by allowing
+                them only from known IP ranges. It's also a good place to filter out tools that identify themselves by
+                User-Agent:
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># config/cdn.yaml, deployed with a Cloud Manager config pipeline
+kind: "CDN"
+version: "1"
+metadata:
+  envTypes: ["dev", "stage", "prod"]
+data:
+  trafficFilters:
+    rules:
+      # Staff-only section of the site: allowed from the office / VPN, blocked for everyone else
+      - name: staff-pages-office-only
+        when:
+          allOf:
+            - reqProperty: tier
+              equals: publish
+            - reqProperty: path
+              like: "/content/mysite/en/staff/*"
+            - reqProperty: clientIp
+              notIn: ["203.0.113.0/24"]   # your office + VPN egress range
+        action: block
+
+      # Product feed built for one partner: only their servers may fetch it
+      - name: partner-feed-partner-only
+        when:
+          allOf:
+            - reqProperty: tier
+              equals: publish
+            - reqProperty: path
+              like: "/content/mysite/feeds/*"
+            - reqProperty: clientIp
+              notIn: ["198.51.100.0/24"]  # partner's published egress range
+        action: block
+
+      # Tools that announce themselves in the User-Agent header
+      - name: block-known-scanners
+        when:
+          reqHeader: user-agent
+          matches: "(?i).*(sqlmap|nikto|masscan|zgrab).*"
+        action: block</div>
+            </div>
+
+            <p class="m-5">
+                A quick note on strength: an IP allowlist is a strong control, while a User-Agent rule is a convenience,
+                since a client can send any User-Agent it likes. It still removes a lot of automated noise cheaply,
+                which is why it's worth having. The CDN sees paths and headers, but it doesn't understand AEM URLs. That
+                is the next layer's job.
+            </p>
+
+            <h2 id="dispatcher-layer" class="font-bold text-2xl m-5">Layer 2: Dispatcher filters, your map of open hallways</h2>
+
+            <p class="m-5">
+                To write good Dispatcher filters, it helps to see how AEM breaks a URL into pieces. Both Sling and the
+                Dispatcher split it the same way:
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">/content/mysite/en/boots.product.detail.html/size/10
+\_____________________/ \____________/ \__/ \_______/
+         path              selectors    ext   suffix
+                        (product, detail)</div>
+            </div>
+
+            <p class="m-5">
+                AEM is flexible with URLs: the same resource can be rendered as <span class="font-mono">.html</span>,
+                <span class="font-mono">.json</span>, <span class="font-mono">.xml</span>, or with selectors such as
+                <span class="font-mono">.infinity.json</span>, which returns a resource and everything below it. That
+                flexibility is great while developing. On a public site, you only want to expose the handful of shapes
+                your front end actually uses.
+            </p>
+
+            <p class="m-5">
+                The recommended pattern, and the one the AEM project archetype starts you with, is
+                <span class="font-semibold">deny everything first</span>, then open one well-described hallway per rule.
+                Each allow rule should state <span class="italic">where</span> (path), <span class="italic">how</span>
+                (method) and <span class="italic">what shape</span> (extension, selectors):
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># dispatcher/src/conf.dispatcher.d/filters/filters.any
+# 1. Close every door.
+/0001 { /type "deny" /url "*" }
+
+# 2. Open the pages, read-only.
+/0100 { /type "allow" /method '(GET|HEAD)' /path "/content/mysite/*" /extension "html" }
+
+# 3. Open static files: DAM assets and client libraries.
+/0110 { /type "allow" /method '(GET|HEAD)' /path "/content/dam/mysite/*"
+        /extension '(jpg|jpeg|png|webp|svg|pdf|mp4)' }
+/0120 { /type "allow" /method '(GET|HEAD)' /path "/etc.clientlibs/*" /extension '(css|js|woff2|png|svg)' }
+
+# 4. Open the one JSON shape the front end uses (Sling Model exporter).
+/0130 { /type "allow" /method "GET" /path "/content/mysite/*" /selectors "model" /extension "json" }
+
+# 5. Close greedy selectors again, even on allowed paths.
+/0200 { /type "deny" /selectors '(feed|rss|pages|languages|blueprint|infinity|tidy|sysview|docview|query|[0-9-]+|jcr:content)'
+        /extension '(json|xml|html|feed)' }
+
+# 6. If your pages never use a suffix, refuse any suffix under your site.
+/0210 { /type "deny" /path "/content/mysite/*" /suffix '/.*' }</div>
+            </div>
+
+            <p class="m-5">
+                Two practical tips:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">Inventory before you tighten.</span> Before moving an existing site to
+                    stricter filters, open your key pages with the browser's network tab and list every request they make
+                    (JSON calls, fonts, images). "Allow what you know" works best when you know your site's full list of
+                    requests. Roll out to a stage environment first and test the interactive features.
+                </li>
+                <li>
+                    <span class="font-semibold">Remember the suffix.</span> Sling ignores a suffix it doesn't need, so a rule
+                    that only looks at the end of the URL can be fooled: <span class="font-mono bg-gray-100 px-1 rounded">/content/mysite/en.infinity.json/x.html</span>
+                    ends in <span class="font-mono">.html</span>. Anchoring rules with <span class="font-mono">/path</span>,
+                    <span class="font-mono">/extension</span> and <span class="font-mono">/selectors</span>, and denying
+                    suffixes where you don't use them, avoids that.
+                </li>
+            </ul>
+
+            <h2 id="anonymous-is-a-user" class="font-bold text-2xl m-5">Layer 3: anonymous is a real user</h2>
+
+            <p class="m-5">
+                Here's a detail that surprises many people. When a visitor doesn't log in, AEM doesn't treat them as
+                "nobody". It runs the request as a real user called <span class="font-mono bg-gray-100 px-1 rounded">anonymous</span>,
+                a member of the <span class="font-mono bg-gray-100 px-1 rounded">everyone</span> group. Whatever that
+                user can read is what the public can read.
+            </p>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🔑 The visitor badge</p>
+                <p>
+                    Every museum visitor gets the same "Visitor" badge, and it opens the galleries. Because millions of
+                    people carry that one badge, it's the most important key in the building to get right. Treat the
+                    <span class="font-mono">anonymous</span> user's permissions with the same care you'd give an
+                    administrator's.
+                </p>
+            </div>
+
+            <p class="m-5">
+                Two habits keep this simple:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li><span class="font-semibold">Keep internal material out of public trees.</span> Drafts and internal documents belong in folders that are never published, not next to public assets.</li>
+                <li><span class="font-semibold">Manage permissions as code.</span> Repoinit scripts keep permissions in your repository, reviewed in pull requests, and applied the same way on every environment. Use the right repoinit statement for the kind of user, as explained just below.</li>
+            </ul>
+
+            <p class="m-5">
+                <span class="font-mono">anonymous</span> is a regular (non-service) user, so its permissions are set with a
+                classic, path-based ACL:
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># ui.config: org.apache.sling.jcr.repoinit.RepositoryInitializer~mysite.cfg.json (script)
+ensure nodes /content/dam/mysite/internal(sling:Folder)
+
+set ACL for anonymous
+    deny jcr:read on /content/dam/mysite/internal
+end</div>
+            </div>
+
+            <p class="m-5">
+                A useful check now and then: open your publish site in a private browser window, which makes you
+                <span class="font-mono">anonymous</span>, and try the URLs you expect to be closed.
+            </p>
+
+            <h3 id="repoinit-statements" class="font-bold text-xl m-5">Repoinit: the right statement for the right kind of user</h3>
+
+            <p class="m-5">
+                Repoinit has two families of ACL statements, and which one to use depends on <span class="italic">who</span>
+                you're granting access to. This changed over time, so older examples you find online may use the wrong one.
+            </p>
+
+            <div class="m-5 overflow-x-auto">
+                <table class="table-auto w-full text-base border">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="border p-2 text-left">Who</th>
+                            <th class="border p-2 text-left">Statement</th>
+                            <th class="border p-2 text-left">Where the permission is stored</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="border p-2"><span class="font-semibold">Service users</span> created under <span class="font-mono">system/cq:services/...</span></td>
+                            <td class="border p-2"><span class="font-mono">ensure principal ACL for &lt;service user&gt;</span><br><span class="text-sm">(replaces the deprecated <span class="font-mono">set principal ACL</span>)</span></td>
+                            <td class="border p-2">On the service user itself (principal-based authorization). Allow entries only: there is no <span class="font-mono">deny</span>.</td>
+                        </tr>
+                        <tr>
+                            <td class="border p-2"><span class="font-semibold">Everyone else:</span> regular users, <span class="font-mono">anonymous</span>, groups (including <span class="font-mono">everyone</span> and SAML/IMS groups)</td>
+                            <td class="border p-2"><span class="font-mono">set ACL on &lt;path&gt;</span> or <span class="font-mono">set ACL for &lt;principal&gt;</span></td>
+                            <td class="border p-2">On the content node (classic, resource-based ACL). Supports <span class="font-mono">allow</span> and <span class="font-mono">deny</span>.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🗝️ Keys on the door vs keys on the keyring</p>
+                <p>
+                    A classic ACL is a list taped to each door: "these people may come in". Principal-based authorization
+                    is a keyring carried by one specific helper: "this helper may open these doors". AEM checks service users
+                    by their keyring only, so a note taped to the door about a service user is simply never read.
+                </p>
+            </div>
+
+            <p class="m-5">
+                Why it matters: in AEM, service users under <span class="font-mono">/home/users/system/cq:services</span> are
+                evaluated by Oak's <span class="font-semibold">principal-based authorization</span>. A classic
+                <span class="font-mono">set ACL for &lt;service user&gt;</span> entry is still written to the repository, but it
+                is ignored when permissions are checked, so the service user ends up with less access than the script
+                suggests (AEM logs a hint along the lines of <span class="italic">"Refactor principal '…' to have principal-based
+                access control setup"</span>). The reverse also applies: <span class="font-mono">ensure principal ACL</span> only
+                works for those service users and can't be used for groups or regular users.
+            </p>
+
+            <p class="m-5">
+                Two more current-syntax notes from the
+                <a class="text-blue-500 hover:underline" href="https://sling.apache.org/documentation/bundles/repository-initialization.html" target="_blank" rel="noopener">Apache Sling repoinit documentation</a>:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">Use <span class="font-mono">ensure nodes</span>, not <span class="font-mono">create path</span>.</span>
+                    <span class="font-mono">create path</span> is deprecated because it never corrects a node that already exists with
+                    the wrong type; <span class="font-mono">ensure nodes</span> makes sure the repository really matches the script.
+                </li>
+                <li>
+                    <span class="font-semibold">Use <span class="font-mono">ensure principal ACL</span>, not <span class="font-mono">set principal ACL</span>.</span>
+                    The older statement silently does nothing if the ACL can't be applied; the new one fails the script, so a
+                    mistake is visible immediately instead of in production.
+                </li>
+            </ul>
+
+            <h2 id="sling-auth-requirements" class="font-bold text-2xl m-5">Layer 4: the Apache Sling Authentication Service</h2>
+
+            <p class="m-5">
+                Permissions answer "what may this user read?". There's an earlier question: "does this path accept
+                anonymous visitors at all, or must they log in first?" That question belongs to the
+                <span class="font-semibold">Apache Sling Authentication Service</span> and its
+                <span class="font-mono bg-gray-100 px-1 rounded">sling.auth.requirements</span>:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li><span class="font-mono bg-gray-100 px-1 rounded">+/some/path</span> means "a login is required here". Anonymous visitors are asked to log in.</li>
+                <li><span class="font-mono bg-gray-100 px-1 rounded">-/some/path</span> means "anonymous visitors are welcome", even if a parent path requires a login.</li>
+                <li>The service's <span class="font-mono bg-gray-100 px-1 rounded">Allow Anonymous Access</span> option (the property is spelled <span class="font-mono bg-gray-100 px-1 rounded">auth.annonymous</span>) sets the default for everything not listed.</li>
+            </ul>
+
+            <p class="m-5">
+                You don't need to edit the central configuration to add a requirement. Any OSGi service can declare one
+                with a service property, which keeps the rule next to the feature it protects:
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">/**
+ * Registers an authentication requirement for the staff area.
+ * The Sling Authentication Service picks up any service that carries the
+ * "sling.auth.requirements" property, so the rule lives next to the feature.
+ */
+@Component(
+    service = StaffAreaAuthRequirement.class,
+    immediate = true,
+    property = {
+        "sling.auth.requirements=+/content/mysite/staff",
+        "sling.auth.requirements=-/content/mysite/staff/login"
+    })
+public class StaffAreaAuthRequirement {
+    // Intentionally empty: the service properties are the configuration.
+}</div>
+            </div>
+
+            <p class="m-5">
+                Think of it as two questions asked one after the other: <span class="font-semibold">"Do you need a badge
+                to enter this wing?"</span> (Sling Authentication) and then <span class="font-semibold">"Does your badge
+                open this door?"</span> (permissions). Both must say yes.
+            </p>
+
+            <h2 id="service-users" class="font-bold text-2xl m-5">Anonymous pages that need more: service users</h2>
+
+            <p class="m-5">
+                Some public features need to do something the <span class="font-mono">anonymous</span> user can't, such as
+                saving a contact form or a reservation. The standard AEM pattern is to have the servlet use a
+                <span class="font-semibold">service user</span> for that one operation. It's a clean design, as long as
+                the service user is built for exactly that job.
+            </p>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🧹 The supply closet key</p>
+                <p>
+                    The night cleaner gets the supply closet key, not the master key, even though the master key also
+                    opens the supply closet. Give each service user the one key its job needs. If something ever goes
+                    wrong with that feature, the impact stays as small as that one closet.
+                </p>
+            </div>
+
+            <p class="m-5">
+                In practice: one service user per feature, created under <span class="font-mono">system/cq:services/&lt;your app&gt;</span>,
+                given its permissions with <span class="font-mono">ensure principal ACL</span> (see
+                <a class="text-blue-500 hover:underline" href="#repoinit-statements">the right statement for the right kind of user</a>),
+                mapped to your bundle, and used only for the specific write, never with a path supplied by the request.
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># repoinit
+ensure nodes (sling:Folder) /var/mysite/pickup-reservations
+
+# Service user under system/cq:services: evaluated by principal-based authorization
+create service user mysite-pickup-writer with path system/cq:services/mysite
+
+# Principal-based ACL (allow-only), stored with the service user
+ensure principal ACL for mysite-pickup-writer
+    allow jcr:read,rep:write on /var/mysite/pickup-reservations
+end</div>
+            </div>
+
+            <p class="m-5">
+                A related rule: if a service user mapping lists several service users, keep them all principal-based. Mixing a
+                principal-based service user with a classic one in the same mapping gives an inconsistent permission setup,
+                and AEM warns about it.
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">// org.apache.sling.serviceusermapping.impl.ServiceUserMapperImpl.amended~mysite-pickup.cfg.json
+{
+  "user.mapping": [
+    "com.mysite.core:pickup-writer=[mysite-pickup-writer]"
+  ]
+}</div>
+            </div>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">/**
+ * Accepts anonymous in-store pickup reservations.
+ *
+ * Thread safety: the servlet holds no mutable state; every request opens and
+ * closes its own service resource resolver.
+ */
+@Component(service = Servlet.class, property = {
+    "sling.servlet.resourceTypes=mysite/components/pickup-form",
+    "sling.servlet.selectors=reserve",
+    "sling.servlet.extensions=json",
+    "sling.servlet.methods=POST"
+})
+public class PickupReservationServlet extends SlingAllMethodsServlet {
+
+    private static final String SUBSERVICE = "pickup-writer";
+    private static final String ROOT = "/var/mysite/pickup-reservations";
+    private static final Pattern SKU = Pattern.compile("^[A-Z0-9-]{4,32}$");
+    private static final Pattern STORE_ID = Pattern.compile("^\\d{1,6}$");
+
+    @Reference
+    private transient ResourceResolverFactory resolverFactory;
+
+    @Override
+    protected void doPost(SlingHttpServletRequest request, SlingHttpServletResponse response)
+            throws IOException {
+        String sku = request.getParameter("sku");
+        String storeId = request.getParameter("storeId");
+        if (sku == null || storeId == null || !SKU.matcher(sku).matches() || !STORE_ID.matcher(storeId).matches()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
+        Map&lt;String, Object&gt; auth = Map.of(ResourceResolverFactory.SUBSERVICE, SUBSERVICE);
+        try (ResourceResolver serviceResolver = resolverFactory.getServiceResourceResolver(auth)) {
+            Resource root = serviceResolver.getResource(ROOT);
+            if (root == null) {
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
+            }
+            // The node name is generated by us, never taken from the request.
+            serviceResolver.create(root, UUID.randomUUID().toString(), Map.of(
+                "jcr:primaryType", "nt:unstructured",
+                "sku", sku,
+                "storeId", storeId,
+                "created", Calendar.getInstance()));
+            serviceResolver.commit();
+            response.setStatus(HttpServletResponse.SC_CREATED);
+        } catch (LoginException | PersistenceException e) {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        }
+    }
+}</div>
+            </div>
+
+            <p class="m-5">
+                Notice the shape: the input is validated, the node name is generated by the servlet, and the service
+                resolver is opened and closed around a single write. If you have an older, broadly-permissioned service
+                user shared by many features, splitting it up one feature at a time is a worthwhile, low-risk cleanup.
+            </p>
+
+            <h2 id="cors" class="font-bold text-2xl m-5">Headless and cross-domain traffic: CORS</h2>
+
+            <p class="m-5">
+                Headless front ends often live on a different domain from AEM, for example an app on
+                <span class="font-mono bg-gray-100 px-1 rounded">app.example.com</span> reading content from
+                <span class="font-mono bg-gray-100 px-1 rounded">www.example.com</span>. Browsers are strict about this
+                kind of cross-origin traffic: by default, JavaScript on one site cannot read responses from another. The
+                content site can relax that with <span class="font-semibold">CORS</span> headers stating which origins,
+                methods and headers are allowed, and whether the visitor's cookies may be included.
+            </p>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">📞 The guest list</p>
+                <p>
+                    CORS is a guest list you hand to the browser, which acts as a strict receptionist. "Calls from
+                    app.example.com may ask questions" is a short, clear list. Every extra origin, method or "and they may
+                    bring the visitor's badge" makes the list longer. The shortest list that does the job is the right one.
+                </p>
+            </div>
+
+            <p class="m-5">
+                Start from what the client app actually does. A typical headless reader only needs read methods, one or
+                two named origins, and no credentials:
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">// com.adobe.granite.cors.impl.CORSPolicyImpl~mysite-headless.cfg.json
+{
+  "alloworigin": ["https://app.example.com"],
+  "alloworiginregexp": [],
+  "allowedpaths": [
+    "/graphql/execute.json/mysite/.*",
+    "/content/dam/mysite/.*"
+  ],
+  "supportedmethods": ["GET", "HEAD", "OPTIONS"],
+  "supportedheaders": ["Origin", "Accept", "Content-Type", "If-None-Match"],
+  "exposedheaders": [""],
+  "supportscredentials": false,
+  "maxage": 1800
+}</div>
+            </div>
+
+            <p class="m-5">
+                Two things worth knowing:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">CORS protects your visitors' browsers, not your server.</span> Tools like
+                    <span class="font-mono">curl</span> ignore CORS entirely. That's fine, because your Dispatcher filters and
+                    permissions are what protect the server; CORS is one layer among the others.
+                </li>
+                <li>
+                    <span class="font-semibold">The Dispatcher must pass the <span class="font-mono">Origin</span> header</span>
+                    through to AEM (in <span class="font-mono bg-gray-100 px-1 rounded">clientheaders</span>), or AEM can't
+                    tell which site is asking.
+                </li>
+            </ul>
+
+            <h2 id="checklist" class="font-bold text-2xl m-5">Checklist</h2>
+
+            <div class="m-5 p-4 bg-gray-100 rounded-lg">
+                <ol class="list-decimal ml-6 space-y-2">
+                    <li><span class="font-semibold">Assume visitors are anonymous.</span> Protect public sites by what can be reached.</li>
+                    <li><span class="font-semibold">Allow what you know, deny the rest</span>, at the CDN and in the Dispatcher. Every allow rule names a path, a method and a shape.</li>
+                    <li><span class="font-semibold">Inventory your site's requests</span> before tightening filters, and test on stage.</li>
+                    <li><span class="font-semibold">Treat <span class="font-mono">anonymous</span> as your most important user.</span> Keep its permissions in repoinit and review them.</li>
+                    <li><span class="font-semibold">Use <span class="font-mono">sling.auth.requirements</span></span> to declare which paths require visitors to log in.</li>
+                    <li><span class="font-semibold">One service user per feature</span>, with only the permissions that feature needs.</li>
+                    <li><span class="font-semibold">Use the right repoinit statement:</span> <span class="font-mono">ensure principal ACL</span> for service users under <span class="font-mono">system/cq:services</span>, <span class="font-mono">set ACL</span> for everyone else, and <span class="font-mono">ensure nodes</span> instead of <span class="font-mono">create path</span>.</li>
+                    <li><span class="font-semibold">Keep CORS short:</span> named origins, read-only methods, no credentials unless required.</li>
+                </ol>
+            </div>
+
+            <p class="m-5">
+                Next, in <a class="text-blue-500 hover:underline" href="/blogs/aem-security-traffic-waves.html">Part 2</a>:
+                once the right doors are open, how do you keep them working when a very large number of requests arrive at
+                once?
+            </p>
+
+        </div>
+        <p class="m-5">
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#aem</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#security</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#dispatcher</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#cdn</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#sling</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#cors</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#serviceusers</a>
+        </p>
+    </div>
+</section>
+
+    </main>
+
+    <!-- Include footer -->
+    <footer class="bg-black text-white p-4">
+    <div class="flex justify-between items-center">
+        <p>&copy; Pat Lego.com</p>
+        <div class="flex items-start space-x-4">
+            <a class="mr-5" href="https://www.linkedin.com/in/patrique-legault" target="_blank">
+                <i class="fab fa-linkedin fa-2x"></i>
+            </a>
+            <a class="pr-5" href="https://www.facebook.com/pat.legault.319" target="_blank">
+                <i class="fab fa-facebook fa-2x"></i>
+            </a>
+        </div>
+    </div>
+</footer>
+
+    <!-- Link icon next to each section heading, for sharing /blogs/<slug>.html#section links -->
+    <script src="/js/blog-section-links.js" defer></script>
+</body>
+
+</html>

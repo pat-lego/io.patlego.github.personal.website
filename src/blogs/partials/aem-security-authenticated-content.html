@@ -1,0 +1,426 @@
+<section>
+    <div class="flex flex-col items-center min-h-screen">
+        <a href="/blogs.html" class="text-sm text-blue-500 hover:underline self-start ml-3 mt-3 md:ml-5 md:mt-5">&larr; Back to Blogs</a>
+        <h1 class="font-bold m-1 text-2xl md:text-xl md:m-5 text-center">
+            Securing AEM, Layer by Layer. Part 3: Managing Authenticated Content
+        </h1>
+
+        <div class="flex flex-col justify-center md:min-h-96 m-5 md:m-1 text-xl w-full md:w-2/3">
+
+            <div class="m-5 p-4 bg-gray-100 rounded-lg text-base">
+                <p class="font-semibold">📚 Securing AEM, Layer by Layer</p>
+                <ol class="list-decimal ml-6 mt-2">
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-anonymous-traffic.html">Protecting a site where everyone is anonymous</a></li>
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-traffic-waves.html">Handling traffic waves: DDoS, bots and malicious requests</a></li>
+                    <li><span class="font-semibold">Managing authenticated content</span> (you are here)</li>
+                    <li><a class="text-blue-500 hover:underline" href="/blogs/aem-security-management-endpoints.html">Keeping management endpoints private</a></li>
+                </ol>
+            </div>
+
+            <h2 id="authenticated-is-another-resource" class="font-bold text-2xl m-5">Authenticated content is just another resource</h2>
+
+            <p class="m-5">
+                Many sites have a section that only some people should see: a partner portal, a members' area, an
+                employee section, documentation for customers. In
+                <a class="text-blue-500 hover:underline" href="/blogs/aem-security-anonymous-traffic.html">Part 1</a> we
+                protected public content by deciding which paths are open to <span class="font-mono">anonymous</span>.
+                Authenticated content uses the same thinking, with one extra step in the middle:
+            </p>
+
+            <ol class="list-decimal m-5 ml-12 space-y-2">
+                <li><span class="font-semibold">Is a login needed here?</span> The Sling Authentication Service (<span class="font-mono bg-gray-100 px-1 rounded">sling.auth.requirements</span>).</li>
+                <li><span class="font-semibold">Who is this person?</span> Authentication, ideally through an external identity provider.</li>
+                <li><span class="font-semibold">What may they read?</span> Group membership and permissions.</li>
+            </ol>
+
+            <p class="m-5">
+                This post covers each step, on both the publish tier (where your visitors are) and the author tier (where
+                your content team works), and then shows how protected pages can still be served from cache.
+            </p>
+
+            <h2 id="saml-on-publish" class="font-bold text-2xl m-5">Who is this person? Let an identity provider answer</h2>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🪪 The passport office</p>
+                <p>
+                    A hotel doesn't issue its own passports. It trusts a passport issued by an authority whose job is
+                    knowing who people are, and then decides which room to give you. If a passport is cancelled, every
+                    hotel stops accepting it, without any hotel having to do anything.
+                </p>
+            </div>
+
+            <p class="m-5">
+                It's possible to create user accounts with passwords directly inside AEM, but then AEM also has to handle
+                password resets, multi-factor authentication, and, most importantly, removing people when they should no
+                longer have access. Those are identity management jobs, and there are systems built specifically for them.
+            </p>
+
+            <p class="m-5">
+                The cleanest approach on publish is <span class="font-semibold">SAML</span> with your organisation's
+                identity provider (IdP), such as Okta, Microsoft Entra ID or similar. When a visitor opens a protected page,
+                AEM sends them to the IdP. The IdP verifies who they are, including MFA, and sends them back with a signed
+                statement: "this is user 48213, and they belong to these groups". AEM never stores a password.
+            </p>
+
+            <p class="m-5">
+                This <span class="font-semibold">separates identity management (the IdP) from content management (AEM)</span>.
+                When someone's access is removed in the IdP, it ends everywhere connected to it, including your site.
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">// ui.config: config.publish/com.adobe.granite.auth.saml.SamlAuthenticationHandler~members.cfg.json
+{
+  "path": ["/content/mysite/members"],
+  "idpUrl": "https://login.example.com/sso/saml",
+  "idpCertAlias": "certalias___1717430400000",
+  "idpIdentifier": "example-idp",
+  "serviceProviderEntityId": "https://www.example.com/members",
+  "assertionConsumerServiceURL": "https://www.example.com/content/mysite/members/saml_login",
+  "createUser": true,
+  "identitySyncType": "idp_dynamic",
+  "userIntermediatePath": "members",
+  "addGroupMemberships": true,
+  "groupMembershipAttribute": "groups",
+  "defaultGroups": ["mysite-members"],
+  "nameIdFormat": "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified",
+  "synchronizeAttributes": [
+    "givenName=profile/givenName",
+    "familyName=profile/familyName",
+    "email=profile/email"
+  ]
+}</div>
+            </div>
+
+            <p class="m-5">
+                A few practical notes:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-mono bg-gray-100 px-1 rounded">createUser</span> makes AEM create a lightweight user
+                    record at first login so it has something to attach group memberships to. The record has no password; the
+                    IdP decides at every login whether the person is allowed in.
+                </li>
+                <li>
+                    <span class="font-semibold">Use external identities with dynamic group membership</span>
+                    (<span class="font-mono bg-gray-100 px-1 rounded">"identitySyncType": "idp_dynamic"</span>), explained
+                    in the next section.
+                </li>
+                <li>
+                    <span class="font-semibold">On AEM as a Cloud Service</span>, publish runs on several instances. Ask Adobe
+                    to enable user and group data synchronization for the publish tier so a user created on one instance is
+                    known to all of them. Adobe requires dynamic group membership when data synchronization is on.
+                </li>
+                <li>
+                    <span class="font-semibold">Group memberships come from the assertion.</span> Agree on group names with
+                    your identity team and write them down in one place. <span class="font-mono">Members-Gold</span> and
+                    <span class="font-mono">members-gold</span> are different groups.
+                </li>
+                <li>
+                    <span class="font-semibold">SAML values must match exactly</span> on both sides (entity IDs, the
+                    assertion consumer URL, the configured path). I wrote about one subtle case in
+                    <a class="text-blue-500 hover:underline" href="/blogs/saml-request-response-symmetry.html">SAML Symmetry</a>.
+                </li>
+            </ul>
+
+            <h2 id="identity-sync" class="font-bold text-2xl m-5">How SAML users and groups are stored: pick dynamic membership</h2>
+
+            <p class="m-5">
+                When someone logs in through SAML, AEM keeps a user record and their group memberships so it can check
+                permissions. Those records should be <span class="font-semibold">external identities</span>: users and
+                groups marked as belonging to the IdP (with a <span class="font-mono bg-gray-100 px-1 rounded">rep:externalId</span>
+                such as <span class="font-mono">jane;example-idp</span>), so it's always clear that the IdP owns them. Apache
+                Jackrabbit Oak, the repository under AEM, can synchronize external identities in three ways:
+            </p>
+
+            <div class="m-5 overflow-x-auto">
+                <table class="table-auto w-full text-base border">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="border p-2 text-left">Model</th>
+                            <th class="border p-2 text-left">Where memberships are stored</th>
+                            <th class="border p-2 text-left">Trade-offs</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="border p-2"><span class="font-semibold">External sync, static membership</span><br><span class="font-mono text-sm">identitySyncType: idp</span></td>
+                            <td class="border p-2">In each group's member list (<span class="font-mono">rep:members</span>), like a classic group</td>
+                            <td class="border p-2">Every login that changes a membership rewrites the group. Large groups mean large, frequently rewritten member lists. Not supported with publish data synchronization.</td>
+                        </tr>
+                        <tr>
+                            <td class="border p-2"><span class="font-semibold">Dynamic membership only</span><br><span class="font-mono text-sm">(Oak option, without dynamic groups)</span></td>
+                            <td class="border p-2">On the user (<span class="font-mono">rep:externalPrincipalNames</span>); IdP groups are not created as groups in AEM at all</td>
+                            <td class="border p-2">Fast, and permissions still work. But IdP groups don't exist in user management, so APIs like <span class="font-mono">group.isMember()</span> and the security console can't see them.</td>
+                        </tr>
+                        <tr class="bg-green-50">
+                            <td class="border p-2"><span class="font-semibold">Dynamic membership + dynamic groups</span><br><span class="font-mono text-sm">identitySyncType: idp_dynamic</span><br>✅ Recommended</td>
+                            <td class="border p-2">On the user (<span class="font-mono">rep:externalPrincipalNames</span>); IdP groups exist in AEM (e.g. <span class="font-mono">members-gold;example-idp</span>) with no stored member list</td>
+                            <td class="border p-2">Same speed as dynamic membership, and the groups remain visible: membership is calculated from the user, so <span class="font-mono">isMember()</span> and <span class="font-mono">memberOf()</span> work. Members can't be added to these groups by hand; the IdP is the only source.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🎫 The guest list vs the wristband</p>
+                <p>
+                    Static membership is a guest list at the door of every room: each time someone joins, every list they're on
+                    has to be rewritten, and the lists for popular rooms get very long. Dynamic membership is a wristband:
+                    the rooms you may enter are written on <span class="italic">your</span> wristband, and each room just
+                    checks it. Dynamic groups keep the room signs up, so you can still ask "who belongs in this room?"
+                </p>
+            </div>
+
+            <p class="m-5">
+                <span class="font-semibold">Recommendation: use <span class="font-mono">"identitySyncType": "idp_dynamic"</span>.</span>
+                Adobe's
+                <a class="text-blue-500 hover:underline" href="https://experienceleague.adobe.com/en/docs/experience-manager-learn/cloud-service/authentication/saml-2-0" target="_blank" rel="noopener">SAML 2.0 guide for AEM as a Cloud Service</a>
+                recommends dynamic group membership for new environments because it "significantly" improves group
+                evaluation performance, and it's required when publish data synchronization is enabled. Adobe's
+                <a class="text-blue-500 hover:underline" href="https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/security/migrating-to-external-identity" target="_blank" rel="noopener">external identity guide</a>
+                lists the reasons: fewer repository writes, faster synchronization across publish instances, and scaling to
+                very large groups. With <span class="font-mono">idp_dynamic</span>, the groups from the assertion are created
+                as dynamic external groups, so you get the performance and still keep the groups visible in AEM.
+            </p>
+
+            <p class="m-5">
+                What this means in practice:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">Names include the IdP.</span> External users and groups get principal names
+                    like <span class="font-mono">members-gold;example-idp</span>, built from
+                    <span class="font-mono">idpIdentifier</span>. Permissions and CUGs refer to principal names, so use these.
+                </li>
+                <li>
+                    <span class="font-semibold">Set permissions before anyone logs in.</span> Repoinit can create ACLs for
+                    SAML external groups even though the groups themselves only appear at first login, so access rules stay in
+                    code. These are groups, not service users, so use a classic <span class="font-mono">set ACL</span> (see
+                    <a class="text-blue-500 hover:underline" href="/blogs/aem-security-anonymous-traffic.html#repoinit-statements">which repoinit statement for which user</a>),
+                    and quote the name because it contains a <span class="font-mono">;</span>:
+                    <div class="mt-3 bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto whitespace-pre">set ACL on /content/mysite/members/gold
+    allow jcr:read for "members-gold;example-idp"
+end</div>
+                </li>
+                <li>
+                    <span class="font-semibold">Keep friendly local groups if you like.</span> An external group can be
+                    made a member of a local group (for example, <span class="font-mono">members-gold;example-idp</span>
+                    inside <span class="font-mono">members-gold</span>), and permissions granted to the local group then
+                    apply. The reverse doesn't work: external groups can't contain local users.
+                </li>
+                <li>
+                    <span class="font-semibold">Already have SAML users?</span> If they were created with
+                    <span class="font-mono">"identitySyncType": "idp"</span>, switching to <span class="font-mono">idp_dynamic</span>
+                    needs no migration. If they were created as local users (the handler's default), Adobe provides an
+                    automatic migration that runs at each user's next login: set
+                    <span class="font-mono">"identitySyncType": "idp_dynamic_simplified_id"</span> and add a
+                    <span class="font-mono">com.adobe.granite.auth.saml.migration.SamlDynamicGroupMembershipMigration~&lt;name&gt;</span>
+                    configuration with the same <span class="font-mono">idpIdentifier</span>. Users keep their user names, and
+                    existing permissions keep working through the external-group-inside-local-group pattern above.
+                </li>
+                <li>
+                    <span class="font-semibold">Custom code that creates users or groups</span> (for example a registration
+                    flow) should create external users and groups with dynamic membership too. Adobe's external identity guide
+                    shows how, including the service user configuration it needs.
+                </li>
+            </ul>
+
+            <h2 id="closed-user-groups" class="font-bold text-2xl m-5">Where is a login needed, and who may read what?</h2>
+
+            <p class="m-5">
+                For a section of a site, the standard AEM tool is a <span class="font-semibold">Closed User Group</span>
+                (CUG). In the page properties of the section's root page (for example
+                <span class="font-mono bg-gray-100 px-1 rounded">/content/mysite/members</span>), you list the groups that
+                may read it and set the login page to your SAML entry point. Sub-sections can use narrower groups.
+            </p>
+
+            <p class="m-5">
+                A CUG does two jobs at once. It restricts read access on that tree to the listed groups, and it registers an
+                authentication requirement (the <span class="font-mono bg-gray-100 px-1 rounded">+/content/mysite/members</span>
+                idea from <a class="text-blue-500 hover:underline" href="/blogs/aem-security-anonymous-traffic.html#sling-auth-requirements">Part 1</a>),
+                so anonymous visitors are taken to the login page rather than seeing a 404.
+            </p>
+
+            <p class="m-5">
+                One configuration detail: CUG support and the authentication requirement handler only act on the paths
+                they're configured for, so make sure your site's root path is included in their supported paths.
+            </p>
+
+            <h2 id="permission-sensitive-caching" class="font-bold text-2xl m-5">Protected doesn't have to mean slow</h2>
+
+            <p class="m-5">
+                By default, the Dispatcher doesn't cache requests that carry login credentials, which is a sensible, safe
+                default: a page cached for one user must never be handed to someone who isn't allowed to see it. But it means
+                protected pages are rendered by AEM on every request, which is a lot of repeated work if many members read
+                the same pages.
+            </p>
+
+            <p class="m-5">
+                Here's the key observation: in most members' areas, a page is <span class="italic">the same for everyone who
+                is allowed to see it</span>. The content isn't personal; only the permission to see it is. For that case, the
+                Dispatcher offers <span class="font-semibold">permission-sensitive caching</span>.
+            </p>
+
+            <div class="m-5 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                <p class="font-semibold">🗂️ The records desk</p>
+                <p>
+                    Instead of printing a fresh copy of a document for every member who asks, the front desk keeps a stack
+                    of copies. Before handing one over, the clerk makes a quick call to the back office: "Is member 48213
+                    allowed to have this one?" The call takes a second; printing took a minute. Members get the fast copy,
+                    and only if they're allowed to.
+                </p>
+            </div>
+
+            <p class="m-5">
+                The Dispatcher serves the page from its cache, but first sends a small <span class="font-mono bg-gray-100 px-1 rounded">HEAD</span>
+                request to AEM, carrying the visitor's own login cookie, asking "may this user read this URL?" AEM answers
+                200 (yes) or 403 (no). The page itself is rendered again only when it changes.
+            </p>
+
+            <p class="m-5">
+                Two settings in the Dispatcher farm turn it on: allowing authorized requests to be cached, and an
+                <span class="font-mono bg-gray-100 px-1 rounded">/auth_checker</span> section that says which URLs need the
+                check:
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre"># dispatcher: publish farm
+/cache {
+    # ... docroot, rules, invalidate, etc.
+    /allowAuthorized "1"            # allow caching of requests that carry a login cookie
+}
+
+/auth_checker {
+    # The AEM endpoint that answers "may this user read this URL?"
+    /url "/bin/mysite/permissioncheck"
+
+    # Which cached URLs need the check (everything else is served as usual)
+    /filter {
+        /0000 { /glob "*" /type "deny" }
+        /0001 { /glob "/content/mysite/members/*.html" /type "allow" }
+        /0002 { /glob "/content/dam/mysite/members/*" /type "allow" }
+    }
+
+    # Which response headers of the checker are passed back to the browser
+    /headers {
+        /0000 { /glob "*" /type "deny" }
+        /0001 { /glob "Set-Cookie:*" /type "allow" }
+    }
+}</div>
+            </div>
+
+            <p class="m-5">
+                And the servlet in AEM that answers the check. It's called for every cached request in the protected area,
+                so keep it fast: no queries, no rendering, just "can this visitor's own resource resolver see this resource?"
+            </p>
+
+            <div class="m-5 flex justify-center">
+                <div class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg overflow-x-auto w-full lg:w-4/5 whitespace-pre">/**
+ * Answers the Dispatcher's permission-sensitive caching check.
+ *
+ * The Dispatcher sends: HEAD /bin/mysite/permissioncheck?uri=/content/mysite/members/guide.html
+ * with the visitor's own cookies. We resolve the URI with the visitor's own
+ * resource resolver: if they cannot read it, Sling cannot "see" it.
+ *
+ * Thread safety: stateless; everything is local to the request.
+ */
+@Component(service = Servlet.class, property = {
+    "sling.servlet.paths=/bin/mysite/permissioncheck",
+    "sling.servlet.methods=HEAD"
+})
+public class PermissionCheckServlet extends SlingSafeMethodsServlet {
+
+    private static final String PROTECTED_ROOT_PAGES = "/content/mysite/members/";
+    private static final String PROTECTED_ROOT_ASSETS = "/content/dam/mysite/members/";
+
+    @Override
+    protected void doHead(SlingHttpServletRequest request, SlingHttpServletResponse response) {
+        String uri = request.getParameter("uri");
+
+        // Only answer for the trees this checker is meant for.
+        if (uri == null || uri.contains("..")
+                || !(uri.startsWith(PROTECTED_ROOT_PAGES) || uri.startsWith(PROTECTED_ROOT_ASSETS))) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
+        // resolve() uses the visitor's session: a resource they may not read
+        // comes back as a NonExistingResource.
+        Resource resource = request.getResourceResolver().resolve(request, uri);
+        boolean allowed = !ResourceUtil.isNonExistingResource(resource);
+
+        response.setStatus(allowed ? HttpServletResponse.SC_OK : HttpServletResponse.SC_FORBIDDEN);
+    }
+}</div>
+            </div>
+
+            <p class="m-5">
+                One rule to follow carefully: <span class="font-semibold">permission-sensitive caching is for content that is
+                the same for every permitted user.</span> If a page includes something personal, such as "Welcome back, Sam",
+                load that part separately (for example with a small client-side request that is never cached) so the cached
+                page stays identical for everyone. A simple test before go-live: log in as two different users and compare
+                what each one sees.
+            </p>
+
+            <h2 id="author-ims" class="font-bold text-2xl m-5">The author tier: IMS and the Admin Console</h2>
+
+            <p class="m-5">
+                The same principle applies to the people who create content. On AEM as a Cloud Service, authors log in with
+                <span class="font-semibold">Adobe IMS</span>, and access is managed in the <span class="font-semibold">Adobe
+                Admin Console</span>, so identity lives outside AEM here too:
+            </p>
+
+            <ul class="list-disc m-5 ml-12 space-y-2">
+                <li>
+                    <span class="font-semibold">Connect the Admin Console to your corporate directory</span> so people sign in
+                    with their normal company account. When someone leaves and is deactivated there, their AEM access ends with
+                    it.
+                </li>
+                <li>
+                    <span class="font-semibold">Grant access to environments through product profiles</span>, such as
+                    "AEM Users" and "AEM Administrators" for each author environment.
+                </li>
+                <li>
+                    <span class="font-semibold">Use Admin Console user groups</span> (for example <span class="font-mono">mysite-editors</span>).
+                    They're synchronized into AEM when users log in. Inside AEM, give permissions to those groups, never to
+                    individual users, so adding or removing someone is one change in one place.
+                </li>
+                <li>
+                    <span class="font-semibold">Review product profiles periodically</span>, for example to remove groups
+                    for agencies or contractors whose projects have ended.
+                </li>
+            </ul>
+
+            <h2 id="checklist" class="font-bold text-2xl m-5">Checklist</h2>
+
+            <div class="m-5 p-4 bg-gray-100 rounded-lg">
+                <ol class="list-decimal ml-6 space-y-2">
+                    <li><span class="font-semibold">Treat authenticated content as another resource:</span> where is a login needed, who is the person, what may they read.</li>
+                    <li><span class="font-semibold">Let an identity provider own identities:</span> SAML on publish, IMS with the Admin Console on author.</li>
+                    <li><span class="font-semibold">Use external identities with dynamic membership and dynamic groups</span> (<span class="font-mono">"identitySyncType": "idp_dynamic"</span>): Adobe's recommendation for new environments, faster group evaluation, and required with publish data sync.</li>
+                    <li><span class="font-semibold">Grant access through groups</span> that come from the identity provider, with names agreed in one place.</li>
+                    <li><span class="font-semibold">Use Closed User Groups</span> to protect sections of a site.</li>
+                    <li><span class="font-semibold">Use permission-sensitive caching</span> so protected pages stay fast.</li>
+                    <li><span class="font-semibold">Keep personal data out of shared cached pages</span>, and test with two users.</li>
+                </ol>
+            </div>
+
+            <p class="m-5">
+                Next, in <a class="text-blue-500 hover:underline" href="/blogs/aem-security-management-endpoints.html">Part 4</a>:
+                the most powerful URLs in any AEM system, the ones that manage the system itself, and how to keep them private.
+            </p>
+
+        </div>
+        <p class="m-5">
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#aem</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#security</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#saml</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#ims</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#dispatcher</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#caching</a>
+            <a class="text-blue-500 hover:underline bg-gray-200 rounded-full px-2 py-1 inline-block m-2">#authentication</a>
+        </p>
+    </div>
+</section>
